@@ -1,0 +1,76 @@
+{
+  "users": {
+    "freelancer_asha": {
+      "displayName": "Asha Rao",
+      "email": "demo.asha@example.com",
+      "password": "Demo-Asha-2026!m"
+    },
+    "freelancer_neil": {
+      "displayName": "Neil D'Souza",
+      "email": "demo.neil@example.com",
+      "password": "Demo-Neil-2026!m"
+    },
+    "client_mira": {
+      "displayName": "Mira Sen",
+      "email": "demo.mira@example.com",
+      "password": "Demo-Mira-2026!m"
+    },
+    "client_omar": {
+      "displayName": "Omar Khan",
+      "email": "demo.omar@example.com",
+      "password": "Demo-Omar-2026!m"
+    },
+    "client_leah": {
+      "displayName": "Leah Thomas",
+      "email": "demo.leah@example.com",
+      "password": "Demo-Leah-2026!m"
+    }
+  },
+  "projects": [
+    {
+      "title": "Cedar Bakery Menu",
+      "freelancer": "freelancer_asha",
+      "client": "client_mira",
+      "target": "invited",
+      "scope": "Design a seasonal bakery menu with mobile-friendly descriptions.",
+      "deliverable": "A preview of the seasonal menu",
+      "amount_minor": 1200000
+    },
+    {
+      "title": "North Pier Booking Form",
+      "freelancer": "freelancer_neil",
+      "client": "client_omar",
+      "target": "draft",
+      "scope": "Build a booking form that captures contact details and party size.",
+      "deliverable": "A working booking form",
+      "amount_minor": 2400000
+    },
+    {
+      "title": "Juniper Editorial Toolkit",
+      "freelancer": "freelancer_asha",
+      "client": "client_leah",
+      "target": "one_approval",
+      "scope": "Prepare reusable templates for the monthly editorial newsletter.",
+      "deliverable": "A newsletter template and usage notes",
+      "amount_minor": 1800000
+    },
+    {
+      "title": "Tamarind Studio Portfolio",
+      "freelancer": "freelancer_neil",
+      "client": "client_mira",
+      "target": "revision_requested",
+      "scope": "Deliver an accessible portfolio gallery for six case studies.",
+      "deliverable": "A gallery preview with descriptive captions",
+      "amount_minor": 3000000
+    },
+    {
+      "title": "Harborlight Product Guide",
+      "freelancer": "freelancer_asha",
+      "client": "client_omar",
+      "target": "completed",
+      "scope": "Write and deliver a setup guide for the product's trial users.",
+      "deliverable": "A setup guide with an installation checklist",
+      "amount_minor": 2200000
+    }
+  ]
+}

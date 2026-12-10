@@ -24,7 +24,7 @@ declare
     milestone public.milestones;
     first_submission uuid;
     second_submission uuid;
-    digest constant bytea := sha256('invite-1'::bytea);
+    digest bytea;
     expired_digest constant bytea := sha256('expired-test'::bytea);
     contract_day date := (clock_timestamp() at time zone 'Asia/Kolkata')::date;
     terms constant jsonb := '{
@@ -39,16 +39,18 @@ declare
     }';
     artifact constant jsonb := '[{"name":"Demo","external_url":"https://example.invalid/demo","criterion_keys":["checkout"]}]';
 begin
-    perform app_private.provision_profile(freelancer, 'Freelancer');
-    perform app_private.provision_profile(client, 'Client');
-    perform app_private.provision_profile(outsider, 'Outsider');
+    insert into public.profiles (user_id, display_name)
+    values (freelancer, 'Freelancer'), (client, 'Client'), (outsider, 'Outsider');
 
-    project := app_private.create_project(freelancer, 'Initial project', p_details => '{"website":{"platform":"Next.js","features":["checkout"]}}');
-    other_project := app_private.create_project(client, 'Client as freelancer');
-    perform app_private.create_project(outsider, 'Unrelated project');
+    insert into public.projects (freelancer_user_id, title, details)
+    values (freelancer, 'Initial project', '{"website":{"platform":"Next.js","features":["checkout"]}}')
+    returning id into project;
+    insert into public.projects (freelancer_user_id, title)
+    values (client, 'Client as freelancer') returning id into other_project;
+    insert into public.projects (freelancer_user_id, title) values (outsider, 'Unrelated project');
 
-    perform app_private.issue_project_invite(project, freelancer, 'client@example.invalid', digest, 'encrypted-test-token',
-        clock_timestamp() + interval '1 day');
+    select sha256(convert_to(id::text, 'UTF8')) into strict digest
+    from app_private.issue_project_invite(project, freelancer, 'client@example.invalid');
     begin
         perform app_private.redeem_project_invite(digest, outsider);
         raise exception 'Wrong recipient redeemed an invitation';
@@ -191,8 +193,8 @@ begin
         raise exception 'Project, agreement, or file isolation failed';
     end if;
     begin
-        update public.projects set title = 'Unauthorized';
-        raise exception 'Direct project write was allowed';
+        update public.projects set client_user_id = null;
+        raise exception 'Direct project role change was allowed';
     exception when insufficient_privilege then null;
     end;
     begin
@@ -256,7 +258,8 @@ declare
     expected_state text;
 begin
     foreach automatically in array array[false, true] loop
-        project := app_private.create_project(freelancer, 'Deadline scenario');
+        insert into public.projects (freelancer_user_id, title)
+        values (freelancer, 'Deadline scenario') returning id into project;
         update public.projects set client_user_id = client where id = project;
         version_id := app_private.save_agreement_draft(project, freelancer, terms,
             (clock_timestamp() at time zone 'Asia/Kolkata')::date, now() + interval '1 day', p_auto_accept => automatically);
