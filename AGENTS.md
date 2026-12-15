@@ -20,3 +20,5 @@ Instructions for coding
 8. Always install libraries which is latest version with no to low to medium vulnerabilites without conflicting with other packages. 
 9. Don't clutter any file with bunch of unnecessary functions on each change or modification session.
 10. Make the Backend APIs scalable and production ready. Same with frontend use design skills for frontend to make the UX best. Use ShadCN components only No Custom Components needed.  
+11. Never do PatchWork always as Fix with smoke and UAT tests along with the best practices.
+12. For each database schema change, update `supabase/schemas/`, apply the relevant SQL to the configured Supabase database, and verify the live schema and affected API before marking the change complete. Use `supabase/bootstrap.sql` for fresh databases.

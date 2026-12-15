@@ -2,9 +2,9 @@ import type { Metadata } from "next"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { ApiError } from "@/server/http"
-import { redemption_input } from "@/server/input"
-import { verified_session } from "@/server/services/authentication"
+import { ApiError } from "@/server/api_error"
+import { redemption_input } from "@/server/schemas/requests"
+import { verified_session } from "@/server/services/auth/session"
 import { accept_invitation } from "./accept_invitation"
 
 export const metadata: Metadata = {

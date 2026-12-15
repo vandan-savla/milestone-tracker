@@ -4,12 +4,15 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "predev": "npm run docs:generate",
     "dev": "next dev",
+    "prebuild": "npm run docs:generate",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "docs:generate": "openapi-gen generate --config ./openapi-gen.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

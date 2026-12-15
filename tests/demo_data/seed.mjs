@@ -145,6 +145,10 @@ for (const fixture of fixtures.projects) {
     201
   )
   const projectPath = `/api/projects/${project.id}`
+  assert.equal(
+    (await _request(projectPath, { cookies: freelancer })).total_amount_minor,
+    "0"
+  )
   created.push({
     id: project.id,
     title: fixture.title,
@@ -223,6 +227,10 @@ for (const fixture of fixtures.projects) {
   assert.equal(
     (await post(`${documentPath}/approve`, client, { contentHash })).state,
     "executed"
+  )
+  assert.equal(
+    (await _request(projectPath, { cookies: client })).total_amount_minor,
+    String(fixture.amount_minor)
   )
   signed.push({ path: documentPath, client, outsider })
   const [milestone] = await _request(`${projectPath}/milestones`, {

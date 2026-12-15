@@ -7,3 +7,4 @@
 \ir schemas/06_core_access.sql
 \ir schemas/07_data_api.sql
 \ir schemas/08_sdk_access.sql
+\ir schemas/09_project_totals.sql

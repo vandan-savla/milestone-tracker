@@ -214,6 +214,10 @@ begin
     end;
     update public.profiles set email_reminders = false;
     update public.notifications set read_at = clock_timestamp() where read_at is null;
+    if (select total_amount_minor from public.projects where title = 'Initial project') is distinct from 150000
+       or exists (select 1 from public.projects where title = 'Unrelated project') then
+        raise exception 'Project total is incorrect or reveals a project outside the user membership';
+    end if;
 end;
 $$;
 
@@ -223,6 +227,10 @@ begin
     if (select count(*) from public.projects) <> 2
        or not exists (select 1 from public.agreements where state = 'draft') then
         raise exception 'User could not see both memberships and their own draft';
+    end if;
+    if (select total_amount_minor from public.projects where title = 'Client as freelancer') is distinct from 0
+       or (select total_amount_minor from public.projects where title = 'Initial project') is distinct from 150000 then
+        raise exception 'The project total changed across members or included an unexecuted draft';
     end if;
 end;
 $$;

@@ -1,5 +1,6 @@
-import { app_origin, error_response } from "@/server/http"
-import { confirm_email } from "@/server/services/authentication"
+import { app_origin } from "@/server/api/request"
+import { error_response } from "@/server/api/response"
+import { confirm_email } from "@/server/services/auth/authentication"
 
 export async function GET(request: Request) {
   try {

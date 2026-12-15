@@ -1,20 +1,28 @@
-import {
-  ApiError,
-  json_response,
-  validate,
-  error_response,
-  require_same_origin,
-  limit_request_body,
-} from "@/server/http"
-import { uuid } from "@/server/input"
-import { get_milestone } from "@/server/models/milestones"
+import { ApiError } from "@/server/api_error"
+import { response_headers, error_response } from "@/server/api/response"
+import { require_same_origin, limit_request_body } from "@/server/api/request"
+import { uuid } from "@/server/schemas/requests"
+import { get_milestone } from "@/server/services/milestones/milestones"
 import {
   require_freelancer,
+  require_uploadable_state,
   upload_artifact,
   upload_max_bytes,
-} from "@/server/services/milestone_uploads"
-import { project_context } from "@/server/services/project_access"
+} from "@/server/services/milestones/uploads"
+import { project_context } from "@/server/services/projects/project_access"
 
+/**
+ * Upload a milestone file
+ * @tag Milestones
+ * @openapi
+ * @description Freelancer only. Use the returned upload_id when submitting work.
+ * @security SessionCookie
+ * @path milestone_parameters
+ * @requestBody upload_body required
+ * @requestContentType multipart/form-data
+ * @responseSet write
+ * @response 201:upload_response
+ */
 export async function POST(
   request: Request,
   context: RouteContext<"/api/projects/[project_id]/milestones/[milestone_id]/uploads">
@@ -27,23 +35,17 @@ export async function POST(
       "multipart/form-data"
     )
     const params = await context.params
-    const { client, project, user } = await project_context(params.project_id)
+    const { client, project, user } = await project_context(
+      params.project_id,
+      "write"
+    )
     require_freelancer(project.freelancer_user_id, user.id)
     const milestone = await get_milestone(
       client,
       project.id,
-      validate(uuid, params.milestone_id)
+      uuid.parse(params.milestone_id)
     )
-    if (
-      !["not_started", "in_progress", "revision_requested"].includes(
-        milestone.state
-      )
-    )
-      throw new ApiError(
-        409,
-        "conflict",
-        "This milestone is not accepting uploads"
-      )
+    require_uploadable_state(milestone.state)
 
     let form: FormData
     try {
@@ -64,9 +66,9 @@ export async function POST(
         "file_required",
         "Send one file in the file field"
       )
-    return json_response(
-      await upload_artifact(project.id, milestone.id, file),
-      201
+    return Response.json(
+      { data: await upload_artifact(project.id, milestone.id, file) },
+      { headers: response_headers, status: 201 }
     )
   } catch (error) {
     return error_response(error)

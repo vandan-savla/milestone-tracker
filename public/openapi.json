@@ -1,40 +1,2387 @@
 {
-  "openapi": "3.0.0",
+  "openapi": "3.1.0",
   "info": {
-    "title": "API Documentation",
+    "title": "Milestone Tracker API",
     "version": "1.0.0",
-    "description": "This is the OpenAPI specification for your project."
+    "description": "Sign in first. The browser sends the Supabase session cookie on same-origin requests. In an API client, keep the cookies returned by sign-in. Monetary values use the project's currency and minor units."
   },
   "servers": [
     {
-      "url": "http://localhost:3000/api",
-      "description": "Local development server"
+      "url": "/api",
+      "description": "Current app"
     }
   ],
   "components": {
     "securitySchemes": {
-      "BearerAuth": {
+      "SessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "sb-<project-ref>-auth-token",
+        "description": "The Supabase session cookie from sign-in. A large session may arrive as multiple cookie chunks."
+      },
+      "WorkerToken": {
         "type": "http",
         "scheme": "bearer",
-        "bearerFormat": "JWT"
+        "description": "Internal CRON_SECRET."
       }
     },
-    "schemas": {},
+    "schemas": {
+      "agreement_input": {
+        "type": "object",
+        "properties": {
+          "terms": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 50000
+              },
+              "exclusions": {
+                "default": [],
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                }
+              },
+              "milestones": {
+                "minItems": 1,
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "deliverables": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 10000
+                    },
+                    "amount_minor": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "duration_days": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 3660
+                    },
+                    "revision_allowance": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "required_artifacts": {
+                      "default": [],
+                      "maxItems": 50,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "details": {
+                      "default": {},
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "criteria": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                          },
+                          "description": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          },
+                          "mandatory": {
+                            "default": true,
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "description"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "deliverables",
+                    "amount_minor",
+                    "duration_days",
+                    "criteria"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "scope",
+              "milestones"
+            ],
+            "additionalProperties": {}
+          },
+          "earliestStartDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "scheduleMode": {
+            "default": "relative",
+            "type": "string",
+            "enum": [
+              "relative",
+              "fixed"
+            ]
+          },
+          "reviewDays": {
+            "default": 7,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "revisionDays": {
+            "default": 3,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "autoAccept": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "terms",
+          "earliestStartDate",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "agreement_list_query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "default": 50,
+            "description": "Maximum number of results per page.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "before": {
+            "description": "Omit for the first page. Then use the version in nextCursor.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": []
+      },
+      "agreement_list_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/agreement_summary"
+                }
+              },
+              "nextCursor": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "items",
+              "nextCursor"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "agreement_parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "agreement_id": {
+            "$ref": "#/components/schemas/uuid"
+          }
+        },
+        "required": [
+          "project_id",
+          "agreement_id"
+        ]
+      },
+      "agreement_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/uuid"
+              },
+              "project_id": {
+                "$ref": "#/components/schemas/uuid"
+              },
+              "version": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "based_on_id": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "authored_by": {
+                "$ref": "#/components/schemas/uuid"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "draft",
+                  "published",
+                  "superseded",
+                  "withdrawn",
+                  "expired",
+                  "executed"
+                ]
+              },
+              "expires_at": {
+                "$ref": "#/components/schemas/timestamp"
+              },
+              "published_at": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state_changed_at": {
+                "$ref": "#/components/schemas/timestamp"
+              },
+              "executed_at": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "pdf_state": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "pending",
+                  "rendering",
+                  "ready",
+                  "failed",
+                  null
+                ]
+              },
+              "created_at": {
+                "$ref": "#/components/schemas/timestamp"
+              },
+              "terms": {
+                "$ref": "#/components/schemas/fields"
+              },
+              "earliest_start_date": {
+                "$ref": "#/components/schemas/date"
+              },
+              "schedule_mode": {
+                "type": "string",
+                "enum": [
+                  "relative",
+                  "fixed"
+                ]
+              },
+              "review_days": {
+                "type": "integer"
+              },
+              "revision_days": {
+                "type": "integer"
+              },
+              "auto_accept": {
+                "type": "boolean"
+              },
+              "canonical_terms": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "contentHash": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/hash"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "freelancer_consent": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/consent"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "client_consent": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/consent"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "pdf_metadata": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/fields"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "project_id",
+              "version",
+              "based_on_id",
+              "authored_by",
+              "state",
+              "expires_at",
+              "published_at",
+              "state_changed_at",
+              "executed_at",
+              "pdf_state",
+              "created_at",
+              "terms",
+              "earliest_start_date",
+              "schedule_mode",
+              "review_days",
+              "revision_days",
+              "auto_accept",
+              "canonical_terms",
+              "contentHash",
+              "freelancer_consent",
+              "client_consent",
+              "pdf_metadata"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "agreement_summary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "based_on_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "authored_by": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published",
+              "superseded",
+              "withdrawn",
+              "expired",
+              "executed"
+            ]
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/timestamp"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state_changed_at": {
+            "$ref": "#/components/schemas/timestamp"
+          },
+          "executed_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pdf_state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "pending",
+              "rendering",
+              "ready",
+              "failed",
+              null
+            ]
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/timestamp"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "version",
+          "based_on_id",
+          "authored_by",
+          "state",
+          "expires_at",
+          "published_at",
+          "state_changed_at",
+          "executed_at",
+          "pdf_state",
+          "created_at"
+        ]
+      },
+      "approval_input": {
+        "type": "object",
+        "properties": {
+          "contentHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "contentHash"
+        ],
+        "additionalProperties": false
+      },
+      "approve_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "published",
+                  "executed"
+                ]
+              }
+            },
+            "required": [
+              "state"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "consent": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "freelancer",
+              "client"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "approved_at": {
+            "$ref": "#/components/schemas/timestamp"
+          },
+          "content_hash": {
+            "$ref": "#/components/schemas/hash"
+          },
+          "consent_version": {
+            "type": "integer"
+          },
+          "consent_text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "role",
+          "name",
+          "approved_at",
+          "content_hash",
+          "consent_version",
+          "consent_text"
+        ]
+      },
+      "create_project_input": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "summary": {
+            "default": "",
+            "type": "string",
+            "maxLength": 10000
+          },
+          "details": {
+            "default": {},
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "currency": {
+            "default": "INR",
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "timezone": {
+            "default": "Asia/Kolkata",
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "title": "Website redesign"
+          },
+          {
+            "title": "Storefront refresh",
+            "summary": "Update checkout and catalogue pages",
+            "details": {
+              "platform": "Next.js"
+            },
+            "currency": "INR",
+            "timezone": "Asia/Kolkata"
+          }
+        ]
+      },
+      "criterion": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/criterion_key"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "mandatory": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "key",
+          "description",
+          "mandatory"
+        ],
+        "additionalProperties": false
+      },
+      "criterion_key": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      },
+      "date": {
+        "type": "string",
+        "format": "date"
+      },
+      "deadline_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "candidates": {
+                "$ref": "#/components/schemas/nonnegative_integer"
+              },
+              "processed": {
+                "$ref": "#/components/schemas/nonnegative_integer"
+              },
+              "failed": {
+                "$ref": "#/components/schemas/nonnegative_integer"
+              }
+            },
+            "required": [
+              "candidates",
+              "processed",
+              "failed"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "description": {
+        "type": "string",
+        "maxLength": 10000
+      },
+      "details": {
+        "type": "object",
+        "additionalProperties": {},
+        "propertyNames": {
+          "type": "string"
+        }
+      },
+      "display_name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      },
+      "document_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "expiresIn": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "sha256": {
+                "$ref": "#/components/schemas/hash"
+              },
+              "certificateFingerprint": {
+                "$ref": "#/components/schemas/hash"
+              }
+            },
+            "required": [
+              "url",
+              "expiresIn",
+              "sha256",
+              "certificateFingerprint"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "email": {
+        "format": "email",
+        "type": "string"
+      },
+      "email_jobs_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "smtp",
+                  "preview"
+                ]
+              },
+              "claimed": {
+                "$ref": "#/components/schemas/nonnegative_integer"
+              },
+              "results": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "mode",
+              "claimed",
+              "results"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "feedback": {
+        "type": "string",
+        "maxLength": 10000,
+        "minLength": 1
+      },
+      "fields": {
+        "type": "object",
+        "additionalProperties": {},
+        "propertyNames": {
+          "type": "string"
+        }
+      },
+      "file_parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "milestone_id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "upload_id": {
+            "$ref": "#/components/schemas/uuid"
+          }
+        },
+        "required": [
+          "project_id",
+          "milestone_id",
+          "upload_id"
+        ]
+      },
+      "file_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/signed_download"
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "hash": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "id_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/uuid"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "invitation_input": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "format": "email",
+            "type": "string",
+            "maxLength": 254
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "additionalProperties": false
+      },
+      "invite_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/uuid"
+              },
+              "token": {
+                "$ref": "#/components/schemas/uuid"
+              },
+              "expiresAt": {
+                "$ref": "#/components/schemas/timestamp"
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              }
+            },
+            "required": [
+              "id",
+              "token",
+              "expiresAt",
+              "url"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "marked_read_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "updated": {
+                "$ref": "#/components/schemas/nonnegative_integer"
+              }
+            },
+            "required": [
+              "updated"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "milestone": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "agreement_id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "position": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "deliverables": {
+            "type": "string"
+          },
+          "amount_minor": {
+            "$ref": "#/components/schemas/nonnegative_integer"
+          },
+          "duration_days": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "details": {
+            "$ref": "#/components/schemas/fields"
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "mandatory": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "key",
+                "description"
+              ]
+            }
+          },
+          "required_artifacts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "revision_allowance": {
+            "$ref": "#/components/schemas/nonnegative_integer"
+          },
+          "revisions_used": {
+            "$ref": "#/components/schemas/nonnegative_integer"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "not_started",
+              "in_progress",
+              "submitted",
+              "revision_requested",
+              "review_overdue",
+              "accepted"
+            ]
+          },
+          "baseline_start_date": {
+            "$ref": "#/components/schemas/date"
+          },
+          "forecast_start_date": {
+            "$ref": "#/components/schemas/date"
+          },
+          "delivery_deadline_at": {
+            "$ref": "#/components/schemas/timestamp"
+          },
+          "schedule_at_risk": {
+            "type": "boolean"
+          },
+          "review_due_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision_due_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actual_started_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "accepted_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "agreement_id",
+          "position",
+          "title",
+          "deliverables",
+          "amount_minor",
+          "duration_days",
+          "details",
+          "criteria",
+          "required_artifacts",
+          "revision_allowance",
+          "revisions_used",
+          "state",
+          "baseline_start_date",
+          "forecast_start_date",
+          "delivery_deadline_at",
+          "schedule_at_risk",
+          "review_due_at",
+          "revision_due_at",
+          "actual_started_at",
+          "accepted_at"
+        ]
+      },
+      "milestone_input": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "$ref": "#/components/schemas/title"
+          },
+          "deliverables": {
+            "type": "string",
+            "maxLength": 10000,
+            "minLength": 1
+          },
+          "amount_minor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "duration_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3660
+          },
+          "revision_allowance": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          },
+          "required_artifacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/title"
+            },
+            "maxItems": 50,
+            "default": []
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            },
+            "default": {}
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/criterion"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "title",
+          "deliverables",
+          "amount_minor",
+          "duration_days",
+          "revision_allowance",
+          "required_artifacts",
+          "details",
+          "criteria"
+        ],
+        "additionalProperties": false
+      },
+      "milestone_list_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/milestone"
+            }
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "milestone_parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "milestone_id": {
+            "$ref": "#/components/schemas/uuid"
+          }
+        },
+        "required": [
+          "project_id",
+          "milestone_id"
+        ]
+      },
+      "milestone_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/uuid"
+              },
+              "project_id": {
+                "$ref": "#/components/schemas/uuid"
+              },
+              "agreement_id": {
+                "$ref": "#/components/schemas/uuid"
+              },
+              "position": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "title": {
+                "type": "string"
+              },
+              "deliverables": {
+                "type": "string"
+              },
+              "amount_minor": {
+                "$ref": "#/components/schemas/nonnegative_integer"
+              },
+              "duration_days": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "details": {
+                "$ref": "#/components/schemas/fields"
+              },
+              "criteria": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "mandatory": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "description"
+                  ]
+                }
+              },
+              "required_artifacts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "revision_allowance": {
+                "$ref": "#/components/schemas/nonnegative_integer"
+              },
+              "revisions_used": {
+                "$ref": "#/components/schemas/nonnegative_integer"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "not_started",
+                  "in_progress",
+                  "submitted",
+                  "revision_requested",
+                  "review_overdue",
+                  "accepted"
+                ]
+              },
+              "baseline_start_date": {
+                "$ref": "#/components/schemas/date"
+              },
+              "forecast_start_date": {
+                "$ref": "#/components/schemas/date"
+              },
+              "delivery_deadline_at": {
+                "$ref": "#/components/schemas/timestamp"
+              },
+              "schedule_at_risk": {
+                "type": "boolean"
+              },
+              "review_due_at": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "revision_due_at": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "actual_started_at": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "accepted_at": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "schedule_log": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/fields"
+                }
+              },
+              "submissions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "$ref": "#/components/schemas/uuid"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0
+                    },
+                    "submitted_by": {
+                      "$ref": "#/components/schemas/uuid"
+                    },
+                    "submitted_at": {
+                      "$ref": "#/components/schemas/timestamp"
+                    },
+                    "note": {
+                      "type": "string"
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/fields"
+                      }
+                    },
+                    "review": {
+                      "$ref": "#/components/schemas/fields"
+                    },
+                    "delivery_deadline_at": {
+                      "$ref": "#/components/schemas/timestamp"
+                    },
+                    "is_late": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "version",
+                    "submitted_by",
+                    "submitted_at",
+                    "note",
+                    "files",
+                    "review",
+                    "delivery_deadline_at",
+                    "is_late"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "project_id",
+              "agreement_id",
+              "position",
+              "title",
+              "deliverables",
+              "amount_minor",
+              "duration_days",
+              "details",
+              "criteria",
+              "required_artifacts",
+              "revision_allowance",
+              "revisions_used",
+              "state",
+              "baseline_start_date",
+              "forecast_start_date",
+              "delivery_deadline_at",
+              "schedule_at_risk",
+              "review_due_at",
+              "revision_due_at",
+              "actual_started_at",
+              "accepted_at",
+              "schedule_log",
+              "submissions"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "nonnegative_integer": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "notification": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "event_key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/timestamp"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "event_key",
+          "title",
+          "created_at",
+          "read_at"
+        ]
+      },
+      "notification_id": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]{0,18}$"
+      },
+      "notification_list_query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "default": 50,
+            "description": "Maximum number of results per page.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "before": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/notification_id"
+              }
+            ],
+            "description": "Omit for the first page. Then use nextCursor.",
+            "examples": [
+              "100"
+            ]
+          }
+        },
+        "required": []
+      },
+      "notification_list_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/notification"
+                }
+              },
+              "nextCursor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "unreadCount": {
+                "$ref": "#/components/schemas/nonnegative_integer"
+              }
+            },
+            "required": [
+              "items",
+              "nextCursor",
+              "unreadCount"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "notification_parameters": {
+        "type": "object",
+        "properties": {
+          "notification_id": {
+            "$ref": "#/components/schemas/notification_id"
+          }
+        },
+        "required": [
+          "notification_id"
+        ]
+      },
+      "notification_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/notification"
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "page_query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "default": 50,
+            "description": "Maximum number of results per page.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "pdf_jobs_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "claimed": {
+                "$ref": "#/components/schemas/nonnegative_integer"
+              },
+              "results": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "claimed",
+              "results"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "profile": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "email_reminders": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/timestamp"
+          }
+        },
+        "required": [
+          "user_id",
+          "display_name",
+          "email_reminders",
+          "created_at"
+        ]
+      },
+      "profile_input": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "emailReminders": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "minProperties": 1
+      },
+      "profile_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/profile"
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "project": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "freelancer_user_id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "client_user_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/fields"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "completed"
+            ]
+          },
+          "planned_start_date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/timestamp"
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/timestamp"
+          },
+          "total_amount_minor": {
+            "type": "string",
+            "pattern": "^[0-9]+$",
+            "description": "Sum of saved milestone amounts in the project currency's minor units. A draft without milestones has \"0\"."
+          }
+        },
+        "required": [
+          "id",
+          "freelancer_user_id",
+          "client_user_id",
+          "title",
+          "summary",
+          "details",
+          "currency",
+          "timezone",
+          "state",
+          "planned_start_date",
+          "created_at",
+          "updated_at",
+          "total_amount_minor"
+        ]
+      },
+      "project_list_query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "default": 50,
+            "description": "Maximum number of results per page.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "after": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/uuid"
+              }
+            ],
+            "description": "Omit for the first page. Then use nextCursor.",
+            "examples": [
+              "00000000-0000-4000-8000-000000000001"
+            ]
+          }
+        },
+        "required": []
+      },
+      "project_list_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/project"
+                }
+              },
+              "nextCursor": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "items",
+              "nextCursor"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "project_parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/uuid"
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "project_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/project"
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "publish_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "contentHash": {
+                "$ref": "#/components/schemas/hash"
+              }
+            },
+            "required": [
+              "contentHash"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "redeem_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "projectId": {
+                "$ref": "#/components/schemas/uuid"
+              }
+            },
+            "required": [
+              "projectId"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "redemption_input": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{43}$"
+              }
+            ]
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "additionalProperties": false
+      },
+      "review_decisions": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string",
+          "enum": [
+            "satisfied",
+            "defect"
+          ]
+        },
+        "propertyNames": {
+          "$ref": "#/components/schemas/criterion_key"
+        },
+        "default": {}
+      },
+      "review_input": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "accept"
+              },
+              "decisions": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "satisfied",
+                    "defect"
+                  ]
+                }
+              },
+              "feedback": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 10000
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "defect",
+                  "discretionary"
+                ]
+              },
+              "decisions": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "satisfied",
+                    "defect"
+                  ]
+                }
+              },
+              "feedback": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 10000
+              }
+            },
+            "required": [
+              "action",
+              "feedback"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "partial_proposal"
+              },
+              "decisions": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "satisfied",
+                    "defect"
+                  ]
+                }
+              },
+              "feedback": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 10000
+              },
+              "partialAmountMinor": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "action",
+              "feedback",
+              "partialAmountMinor"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "review_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "revision_requested",
+                  "accepted"
+                ]
+              }
+            },
+            "required": [
+              "state"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "session_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "user": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/components/schemas/uuid"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                },
+                "required": [
+                  "id",
+                  "email"
+                ]
+              },
+              "profile": {
+                "$ref": "#/components/schemas/profile"
+              }
+            },
+            "required": [
+              "user",
+              "profile"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "sign_in_input": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "format": "email",
+            "type": "string",
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "format": "password",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "email": "user@example.com",
+            "password": "your-password"
+          }
+        ]
+      },
+      "sign_up_input": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "format": "email",
+            "type": "string",
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "displayName"
+        ],
+        "additionalProperties": false
+      },
+      "signed_download": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "sha256": {
+            "$ref": "#/components/schemas/hash"
+          }
+        },
+        "required": [
+          "url",
+          "expiresIn",
+          "sha256"
+        ]
+      },
+      "signout_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "signedOut": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              }
+            },
+            "required": [
+              "signedOut"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "signup_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "accepted": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              }
+            },
+            "required": [
+              "accepted"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "submission_input": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "default": "",
+            "type": "string",
+            "maxLength": 10000
+          },
+          "artifacts": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "criterion_keys": {
+                      "default": [],
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      }
+                    },
+                    "external_url": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "format": "uri"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "external_url"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "criterion_keys": {
+                      "default": [],
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      }
+                    },
+                    "upload_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "upload_id"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "artifacts"
+        ],
+        "additionalProperties": false
+      },
+      "submission_parameters": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "milestone_id": {
+            "$ref": "#/components/schemas/uuid"
+          },
+          "submission_id": {
+            "$ref": "#/components/schemas/uuid"
+          }
+        },
+        "required": [
+          "project_id",
+          "milestone_id",
+          "submission_id"
+        ]
+      },
+      "timestamp": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "timezone": {
+        "type": "string",
+        "maxLength": 100
+      },
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "update_project_input": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "details": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "title",
+          "summary",
+          "details"
+        ],
+        "additionalProperties": false
+      },
+      "upload_body": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "minLength": 1,
+            "maxLength": 4194304,
+            "description": "One file up to 4 MiB."
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "upload_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "upload_id": {
+                "$ref": "#/components/schemas/uuid"
+              },
+              "sha256": {
+                "$ref": "#/components/schemas/hash"
+              },
+              "byte_count": {
+                "$ref": "#/components/schemas/nonnegative_integer"
+              }
+            },
+            "required": [
+              "upload_id",
+              "sha256",
+              "byte_count"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "uuid": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "withdraw_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "withdrawn": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              }
+            },
+            "required": [
+              "withdrawn"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      }
+    },
     "responses": {
       "400": {
-        "description": "Bad Request",
+        "description": "Invalid JSON, input, or parameter",
         "content": {
           "application/json": {
             "schema": {
               "type": "object",
+              "required": [
+                "error"
+              ],
               "properties": {
                 "error": {
-                  "type": "string",
-                  "example": "Invalid request parameters"
-                },
-                "code": {
-                  "type": "string",
-                  "example": "400"
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -42,19 +2389,47 @@
         }
       },
       "401": {
-        "description": "Unauthorized",
+        "description": "Session or worker authentication required",
         "content": {
           "application/json": {
             "schema": {
               "type": "object",
+              "required": [
+                "error"
+              ],
               "properties": {
                 "error": {
-                  "type": "string",
-                  "example": "Authentication required"
-                },
-                "code": {
-                  "type": "string",
-                  "example": "401"
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -62,19 +2437,47 @@
         }
       },
       "403": {
-        "description": "Forbidden",
+        "description": "Forbidden by access rules or origin checks",
         "content": {
           "application/json": {
             "schema": {
               "type": "object",
+              "required": [
+                "error"
+              ],
               "properties": {
                 "error": {
-                  "type": "string",
-                  "example": "Access denied"
-                },
-                "code": {
-                  "type": "string",
-                  "example": "403"
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -82,19 +2485,47 @@
         }
       },
       "404": {
-        "description": "Not Found",
+        "description": "Resource unavailable",
         "content": {
           "application/json": {
             "schema": {
               "type": "object",
+              "required": [
+                "error"
+              ],
               "properties": {
                 "error": {
-                  "type": "string",
-                  "example": "Resource not found"
-                },
-                "code": {
-                  "type": "string",
-                  "example": "404"
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -102,19 +2533,239 @@
         }
       },
       "409": {
-        "description": "Conflict",
+        "description": "The current workflow state prevents the action",
         "content": {
           "application/json": {
             "schema": {
               "type": "object",
+              "required": [
+                "error"
+              ],
               "properties": {
                 "error": {
-                  "type": "string",
-                  "example": "Resource already exists"
-                },
-                "code": {
-                  "type": "string",
-                  "example": "409"
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "413": {
+        "description": "Body exceeds the size limit",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "415": {
+        "description": "Unsupported body content type",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "422": {
+        "description": "The request does not satisfy the workflow requirements",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "429": {
+        "description": "Authentication rate limit reached",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -122,19 +2773,95 @@
         }
       },
       "500": {
-        "description": "Internal Server Error",
+        "description": "Unexpected server error",
         "content": {
           "application/json": {
             "schema": {
               "type": "object",
+              "required": [
+                "error"
+              ],
               "properties": {
                 "error": {
-                  "type": "string",
-                  "example": "An unexpected error occurred"
-                },
-                "code": {
-                  "type": "string",
-                  "example": "500"
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "503": {
+        "description": "Service unavailable or worker configuration missing",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -144,450 +2871,164 @@
     }
   },
   "paths": {
-    "/auth/{action}": {
-      "get": {
-        "operationId": "get-auth-{action}",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Auth"
-        ],
-        "parameters": [
-          {
-            "name": "action",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "example",
-            "description": "Path parameter: action"
-          }
-        ],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      },
-      "post": {
-        "operationId": "post-auth-{action}",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Auth"
-        ],
-        "parameters": [
-          {
-            "name": "action",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "example",
-            "description": "Path parameter: action"
-          }
-        ],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      }
-    },
-    "/internal/deadlines": {
-      "post": {
-        "operationId": "post-internal-deadlines",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Internal"
-        ],
-        "parameters": [],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      }
-    },
-    "/internal/email": {
-      "post": {
-        "operationId": "post-internal-email",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Internal"
-        ],
-        "parameters": [],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      }
-    },
-    "/internal/pdfs": {
-      "post": {
-        "operationId": "post-internal-pdfs",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Internal"
-        ],
-        "parameters": [],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      }
-    },
-    "/invites/redeem": {
-      "post": {
-        "operationId": "post-invites-redeem",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Invites"
-        ],
-        "parameters": [],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      }
-    },
-    "/notifications": {
-      "get": {
-        "operationId": "get-notifications",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Notifications"
-        ],
-        "parameters": [],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      },
-      "patch": {
-        "operationId": "patch-notifications",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Notifications"
-        ],
-        "parameters": [],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      }
-    },
-    "/notifications/{notification_id}": {
-      "patch": {
-        "operationId": "patch-notifications-{notification_id}",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Notifications"
-        ],
-        "parameters": [
-          {
-            "name": "notification_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "123",
-            "description": "Path parameter: notification_id"
-          }
-        ],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      }
-    },
-    "/profile": {
-      "get": {
-        "operationId": "get-profile",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Profile"
-        ],
-        "parameters": [],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      },
-      "patch": {
-        "operationId": "patch-profile",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Profile"
-        ],
-        "parameters": [],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      }
-    },
-    "/projects": {
-      "get": {
-        "operationId": "get-projects",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Projects"
-        ],
-        "parameters": [],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      },
-      "post": {
-        "operationId": "post-projects",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Projects"
-        ],
-        "parameters": [],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      }
-    },
-    "/projects/{project_id}": {
-      "get": {
-        "operationId": "get-projects-{project_id}",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Projects"
-        ],
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "123",
-            "description": "Path parameter: project_id"
-          }
-        ],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      },
-      "put": {
-        "operationId": "put-projects-{project_id}",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Projects"
-        ],
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "123",
-            "description": "Path parameter: project_id"
-          }
-        ],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      }
-    },
     "/projects/{project_id}/agreements": {
       "get": {
         "operationId": "get-projects-{project_id}-agreements",
-        "summary": "",
+        "summary": "List agreement versions",
         "description": "",
         "tags": [
-          "Projects"
+          "Agreements"
         ],
         "parameters": [
           {
-            "name": "project_id",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Maximum number of results per page.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "description": "Maximum number of results per page.",
+            "example": 1
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "description": "Omit for the first page. Then use the version in nextCursor.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "description": "Omit for the first page. Then use the version in nextCursor.",
+            "example": 1
+          },
+          {
             "in": "path",
+            "name": "project_id",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/uuid"
             },
-            "example": "123",
-            "description": "Path parameter: project_id"
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
           }
         ],
         "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/agreement_list_response"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
           "500": {
             "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
           }
         }
       },
       "post": {
         "operationId": "post-projects-{project_id}-agreements",
-        "summary": "",
+        "summary": "Create an agreement draft",
         "description": "",
         "tags": [
-          "Projects"
+          "Agreements"
         ],
         "parameters": [
           {
-            "name": "project_id",
             "in": "path",
+            "name": "project_id",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/uuid"
             },
-            "example": "123",
-            "description": "Path parameter: project_id"
+            "example": "123"
           }
         ],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      }
-    },
-    "/projects/{project_id}/invites": {
-      "post": {
-        "operationId": "post-projects-{project_id}-invites",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Projects"
-        ],
-        "parameters": [
+        "security": [
           {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "123",
-            "description": "Path parameter: project_id"
+            "SessionCookie": []
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/agreement_input"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
+          "201": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/id_response"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/400"
           },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      }
-    },
-    "/projects/{project_id}/milestones": {
-      "get": {
-        "operationId": "get-projects-{project_id}-milestones",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Projects"
-        ],
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "123",
-            "description": "Path parameter: project_id"
-          }
-        ],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
           },
           "500": {
             "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
           }
         }
       }
@@ -595,77 +3036,903 @@
     "/projects/{project_id}/agreements/{agreement_id}": {
       "get": {
         "operationId": "get-projects-{project_id}-agreements-{agreement_id}",
-        "summary": "",
+        "summary": "Read an agreement version",
         "description": "",
         "tags": [
-          "Projects"
+          "Agreements"
         ],
         "parameters": [
           {
-            "name": "project_id",
             "in": "path",
+            "name": "project_id",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/uuid"
             },
-            "example": "123",
-            "description": "Path parameter: project_id"
+            "example": "123"
           },
           {
-            "name": "agreement_id",
             "in": "path",
+            "name": "agreement_id",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/uuid"
             },
-            "example": "123",
-            "description": "Path parameter: agreement_id"
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
           }
         ],
         "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/agreement_response"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
           "500": {
             "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
           }
         }
       },
       "put": {
         "operationId": "put-projects-{project_id}-agreements-{agreement_id}",
-        "summary": "",
-        "description": "",
+        "summary": "Replace an agreement draft",
+        "description": "Only the author can edit a draft.",
         "tags": [
-          "Projects"
+          "Agreements"
         ],
         "parameters": [
           {
-            "name": "project_id",
             "in": "path",
+            "name": "project_id",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/uuid"
             },
-            "example": "123",
-            "description": "Path parameter: project_id"
+            "example": "123"
           },
           {
-            "name": "agreement_id",
             "in": "path",
+            "name": "agreement_id",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/uuid"
             },
-            "example": "123",
-            "description": "Path parameter: agreement_id"
+            "example": "123"
           }
         ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/agreement_input"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/id_response"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
           "500": {
             "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/agreements/{agreement_id}/approve": {
+      "post": {
+        "operationId": "post-projects-{project_id}-agreements-{agreement_id}-approve",
+        "summary": "Approve a published agreement",
+        "description": "Both parties approve the same contentHash. The second approval creates the milestones.",
+        "tags": [
+          "Agreements"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          },
+          {
+            "in": "path",
+            "name": "agreement_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/approval_input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/approve_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/agreements/{agreement_id}/document": {
+      "get": {
+        "operationId": "get-projects-{project_id}-agreements-{agreement_id}-document",
+        "summary": "Download a signed agreement",
+        "description": "Returns a short-lived signed download URL after the PDF worker finishes.",
+        "tags": [
+          "Agreements"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          },
+          {
+            "in": "path",
+            "name": "agreement_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/document_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/agreements/{agreement_id}/publish": {
+      "post": {
+        "operationId": "post-projects-{project_id}-agreements-{agreement_id}-publish",
+        "summary": "Publish an agreement draft",
+        "description": "The author receives the contentHash required for approval.",
+        "tags": [
+          "Agreements"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          },
+          {
+            "in": "path",
+            "name": "agreement_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/publish_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/agreements/{agreement_id}/withdraw": {
+      "post": {
+        "operationId": "post-projects-{project_id}-agreements-{agreement_id}-withdraw",
+        "summary": "Withdraw an agreement proposal",
+        "description": "",
+        "tags": [
+          "Agreements"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          },
+          {
+            "in": "path",
+            "name": "agreement_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/withdraw_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/auth/session": {
+      "get": {
+        "operationId": "get-auth-session",
+        "summary": "Read the current session",
+        "description": "",
+        "tags": [
+          "Authentication"
+        ],
+        "parameters": [],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/session_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/auth/sign-in": {
+      "post": {
+        "operationId": "post-auth-sign-in",
+        "summary": "Sign in",
+        "description": "Keep the session cookies from this response for subsequent requests.",
+        "tags": [
+          "Authentication"
+        ],
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/sign_in_input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/session_response"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Session cookies",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/auth/sign-out": {
+      "post": {
+        "operationId": "post-auth-sign-out",
+        "summary": "Sign out",
+        "description": "",
+        "tags": [
+          "Authentication"
+        ],
+        "parameters": [],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/signout_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/auth/sign-up": {
+      "post": {
+        "operationId": "post-auth-sign-up",
+        "summary": "Register an account",
+        "description": "A session is issued immediately when email confirmation is disabled.",
+        "tags": [
+          "Authentication"
+        ],
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/sign_up_input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/signup_response"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Session cookies",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/invites/redeem": {
+      "post": {
+        "operationId": "post-invites-redeem",
+        "summary": "Accept a project invitation",
+        "description": "Sign in with the email address specified on the invitation.",
+        "tags": [
+          "Invitations"
+        ],
+        "parameters": [],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/redemption_input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/redeem_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/invites": {
+      "post": {
+        "operationId": "post-projects-{project_id}-invites",
+        "summary": "Create a shareable invitation",
+        "description": "Freelancer only. Copy the returned url to the intended client. The link expires in seven days.",
+        "tags": [
+          "Invitations"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/invitation_input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/invite_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/milestones": {
+      "get": {
+        "operationId": "get-projects-{project_id}-milestones",
+        "summary": "List project milestones",
+        "description": "",
+        "tags": [
+          "Milestones"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/milestone_list_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
           }
         }
       }
@@ -673,137 +3940,64 @@
     "/projects/{project_id}/milestones/{milestone_id}": {
       "get": {
         "operationId": "get-projects-{project_id}-milestones-{milestone_id}",
-        "summary": "",
+        "summary": "Read a milestone and its submissions",
         "description": "",
         "tags": [
-          "Projects"
+          "Milestones"
         ],
         "parameters": [
           {
-            "name": "project_id",
             "in": "path",
+            "name": "project_id",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/uuid"
             },
-            "example": "123",
-            "description": "Path parameter: project_id"
+            "example": "123"
           },
           {
+            "in": "path",
             "name": "milestone_id",
-            "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/uuid"
             },
-            "example": "123",
-            "description": "Path parameter: milestone_id"
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
           }
         ],
         "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/milestone_response"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/400"
           },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      }
-    },
-    "/projects/{project_id}/agreements/{agreement_id}/{action}": {
-      "get": {
-        "operationId": "get-projects-{project_id}-agreements-{agreement_id}-{action}",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Projects"
-        ],
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "123",
-            "description": "Path parameter: project_id"
+          "401": {
+            "$ref": "#/components/responses/401"
           },
-          {
-            "name": "agreement_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "123",
-            "description": "Path parameter: agreement_id"
+          "403": {
+            "$ref": "#/components/responses/403"
           },
-          {
-            "name": "action",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "example",
-            "description": "Path parameter: action"
-          }
-        ],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
+          "404": {
+            "$ref": "#/components/responses/404"
           },
           "500": {
             "$ref": "#/components/responses/500"
-          }
-        }
-      },
-      "post": {
-        "operationId": "post-projects-{project_id}-agreements-{agreement_id}-{action}",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Projects"
-        ],
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "123",
-            "description": "Path parameter: project_id"
           },
-          {
-            "name": "agreement_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "123",
-            "description": "Path parameter: agreement_id"
-          },
-          {
-            "name": "action",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "example",
-            "description": "Path parameter: action"
-          }
-        ],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
+          "503": {
+            "$ref": "#/components/responses/503"
           }
         }
       }
@@ -811,39 +4005,89 @@
     "/projects/{project_id}/milestones/{milestone_id}/submissions": {
       "post": {
         "operationId": "post-projects-{project_id}-milestones-{milestone_id}-submissions",
-        "summary": "",
-        "description": "",
+        "summary": "Submit milestone work",
+        "description": "Freelancer only. Each artifact contains either external_url or upload_id.",
         "tags": [
-          "Projects"
+          "Milestones"
         ],
         "parameters": [
           {
-            "name": "project_id",
             "in": "path",
+            "name": "project_id",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/uuid"
             },
-            "example": "123",
-            "description": "Path parameter: project_id"
+            "example": "123"
           },
           {
-            "name": "milestone_id",
             "in": "path",
+            "name": "milestone_id",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/uuid"
             },
-            "example": "123",
-            "description": "Path parameter: milestone_id"
+            "example": "123"
           }
         ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/submission_input"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
+          "201": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/id_response"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
           "500": {
             "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
           }
         }
       }
@@ -851,39 +4095,94 @@
     "/projects/{project_id}/milestones/{milestone_id}/uploads": {
       "post": {
         "operationId": "post-projects-{project_id}-milestones-{milestone_id}-uploads",
-        "summary": "",
-        "description": "",
+        "summary": "Upload a milestone file",
+        "description": "Freelancer only. Use the returned upload_id when submitting work.",
         "tags": [
-          "Projects"
+          "Milestones"
         ],
         "parameters": [
           {
-            "name": "project_id",
             "in": "path",
+            "name": "project_id",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/uuid"
             },
-            "example": "123",
-            "description": "Path parameter: project_id"
+            "example": "123"
           },
           {
-            "name": "milestone_id",
             "in": "path",
+            "name": "milestone_id",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/uuid"
             },
-            "example": "123",
-            "description": "Path parameter: milestone_id"
+            "example": "123"
           }
         ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/upload_body"
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "application/octet-stream"
+                }
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
+          "201": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/upload_response"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
           "500": {
             "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
           }
         }
       }
@@ -891,49 +4190,73 @@
     "/projects/{project_id}/milestones/{milestone_id}/uploads/{upload_id}": {
       "get": {
         "operationId": "get-projects-{project_id}-milestones-{milestone_id}-uploads-{upload_id}",
-        "summary": "",
+        "summary": "Download a submitted file",
         "description": "",
         "tags": [
-          "Projects"
+          "Milestones"
         ],
         "parameters": [
           {
+            "in": "path",
             "name": "project_id",
-            "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/uuid"
             },
-            "example": "123",
-            "description": "Path parameter: project_id"
+            "example": "123"
           },
           {
+            "in": "path",
             "name": "milestone_id",
-            "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/uuid"
             },
-            "example": "123",
-            "description": "Path parameter: milestone_id"
+            "example": "123"
           },
           {
-            "name": "upload_id",
             "in": "path",
+            "name": "upload_id",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/uuid"
             },
-            "example": "123",
-            "description": "Path parameter: upload_id"
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
           }
         ],
         "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/file_response"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
           "500": {
             "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
           }
         }
       }
@@ -941,49 +4264,819 @@
     "/projects/{project_id}/milestones/{milestone_id}/submissions/{submission_id}/review": {
       "post": {
         "operationId": "post-projects-{project_id}-milestones-{milestone_id}-submissions-{submission_id}-review",
-        "summary": "",
+        "summary": "Review a milestone submission",
+        "description": "Client only. Defect and discretionary reviews require feedback. A partial proposal also requires partialAmountMinor.",
+        "tags": [
+          "Milestones"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          },
+          {
+            "in": "path",
+            "name": "milestone_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          },
+          {
+            "in": "path",
+            "name": "submission_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/review_input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/notifications": {
+      "get": {
+        "operationId": "get-notifications",
+        "summary": "List notifications",
+        "description": "",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Maximum number of results per page.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "description": "Maximum number of results per page.",
+            "example": 1
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/notification_id"
+                }
+              ],
+              "description": "Omit for the first page. Then use nextCursor."
+            },
+            "description": "Omit for the first page. Then use nextCursor.",
+            "example": "100"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/notification_list_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patch-notifications",
+        "summary": "Mark all notifications read",
+        "description": "",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/marked_read_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/notifications/{notification_id}": {
+      "patch": {
+        "operationId": "patch-notifications-{notification_id}",
+        "summary": "Mark a notification read",
+        "description": "",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/notification_id"
+            },
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/notification_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/profile": {
+      "get": {
+        "operationId": "get-profile",
+        "summary": "Read your profile",
+        "description": "",
+        "tags": [
+          "Profile"
+        ],
+        "parameters": [],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/profile_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patch-profile",
+        "summary": "Update your profile",
+        "description": "Provide displayName, emailReminders, or both.",
+        "tags": [
+          "Profile"
+        ],
+        "parameters": [],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/profile_input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/profile_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/projects": {
+      "get": {
+        "operationId": "get-projects",
+        "summary": "List your projects",
         "description": "",
         "tags": [
           "Projects"
         ],
         "parameters": [
           {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
+            "in": "query",
+            "name": "limit",
+            "required": false,
             "schema": {
-              "type": "string"
+              "default": 50,
+              "description": "Maximum number of results per page.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
             },
-            "example": "123",
-            "description": "Path parameter: project_id"
+            "description": "Maximum number of results per page.",
+            "example": 1
           },
           {
-            "name": "milestone_id",
-            "in": "path",
-            "required": true,
+            "in": "query",
+            "name": "after",
+            "required": false,
             "schema": {
-              "type": "string"
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/uuid"
+                }
+              ],
+              "description": "Omit for the first page. Then use nextCursor."
             },
-            "example": "123",
-            "description": "Path parameter: milestone_id"
-          },
+            "description": "Omit for the first page. Then use nextCursor.",
+            "example": "00000000-0000-4000-8000-000000000001"
+          }
+        ],
+        "security": [
           {
-            "name": "submission_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "123",
-            "description": "Path parameter: submission_id"
+            "SessionCookie": []
           }
         ],
         "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/project_list_response"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
           "500": {
             "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      },
+      "post": {
+        "operationId": "post-projects",
+        "summary": "Create a project",
+        "description": "Title is required. Summary, details, currency and timezone have defaults. The signed-in account becomes the freelancer.",
+        "tags": [
+          "Projects"
+        ],
+        "parameters": [],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/create_project_input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/id_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}": {
+      "get": {
+        "operationId": "get-projects-{project_id}",
+        "summary": "Read a project",
+        "description": "Includes the sum of saved milestones as total_amount_minor in the project's currency.",
+        "tags": [
+          "Projects"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/project_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      },
+      "put": {
+        "operationId": "put-projects-{project_id}",
+        "summary": "Replace project details",
+        "description": "Freelancer only. Supply title, summary and details.",
+        "tags": [
+          "Projects"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/update_project_input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/id_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/internal/deadlines": {
+      "post": {
+        "operationId": "post-internal-deadlines",
+        "summary": "Process due deadlines",
+        "description": "",
+        "tags": [
+          "Workers"
+        ],
+        "parameters": [],
+        "security": [
+          {
+            "WorkerToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deadline_response"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/internal/email": {
+      "post": {
+        "operationId": "post-internal-email",
+        "summary": "Process queued email",
+        "description": "Requires an enabled mail transport and worker configuration.",
+        "tags": [
+          "Workers"
+        ],
+        "parameters": [],
+        "security": [
+          {
+            "WorkerToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/email_jobs_response"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/internal/pdfs": {
+      "post": {
+        "operationId": "post-internal-pdfs",
+        "summary": "Process queued signed PDFs",
+        "description": "Requires a signing certificate and worker configuration.",
+        "tags": [
+          "Workers"
+        ],
+        "parameters": [],
+        "security": [
+          {
+            "WorkerToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pdf_jobs_response"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
           }
         }
       }
@@ -991,13 +5084,16 @@
   },
   "tags": [
     {
-      "name": "Auth"
+      "name": "Agreements"
     },
     {
-      "name": "Internal"
+      "name": "Authentication"
     },
     {
-      "name": "Invites"
+      "name": "Invitations"
+    },
+    {
+      "name": "Milestones"
     },
     {
       "name": "Notifications"
@@ -1007,6 +5103,9 @@
     },
     {
       "name": "Projects"
+    },
+    {
+      "name": "Workers"
     }
   ]
 }

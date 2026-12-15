@@ -39,9 +39,17 @@ declare
     project uuid;
 begin
     insert into public.projects (freelancer_user_id, title) values (auth.uid(), 'RPC project') returning id into project;
+    if (select total_amount_minor from public.projects where id = project) is distinct from 0 then
+        raise exception 'A project without milestones must have a zero total';
+    end if;
     update public.projects set title = 'Updated project', details = '{"stack":["Next.js"]}' where id = project;
     if not found then raise exception 'Freelancer could not edit their project'; end if;
     perform set_config('test.sdk_project', project::text, true);
+    begin
+        update public.projects set total_amount_minor = 123 where id = project;
+        raise exception 'Authenticated user could overwrite the project total';
+    exception when insufficient_privilege then null;
+    end;
     begin
         insert into public.projects (freelancer_user_id, title) values (auth.uid(), 'Invalid zone');
         update public.projects set timezone = 'Invalid/Zone' where title = 'Invalid zone';
@@ -125,4 +133,24 @@ begin
     end if;
 end;
 $$;
+reset role;
+do $$
+declare
+    project uuid := current_setting('test.sdk_project')::uuid;
+begin
+    if (select total_amount_minor from public.projects where id = project) is distinct from 100 then
+        raise exception 'Executed agreement did not persist the milestone amount on the project';
+    end if;
+    begin
+        update public.milestones set amount_minor = 175 where project_id = project;
+        raise exception 'A signed milestone amount could be rewritten';
+    exception when check_violation then null;
+    end;
+    delete from public.milestones where project_id = project;
+    if (select total_amount_minor from public.projects where id = project) is distinct from 0 then
+        raise exception 'Milestone removal did not update the stored project total';
+    end if;
+end;
+$$;
+
 rollback;
