@@ -1,19 +1,48 @@
-import { Button } from "@/components/ui/button"
+import { redirect } from "next/navigation"
+import { read_session } from "@/server/services/auth/session"
+import { ApiError } from "@/server/api_error"
+import { Brand } from "@/components/brand/brand"
+import { AuthCover } from "@/components/auth/auth_cover"
+import { AuthForm } from "@/components/auth/auth_form"
 
-export default function Page() {
+export default async function Home({ searchParams }: PageProps<"/">) {
+  const params = await searchParams
+  const destination =
+    typeof params.next === "string" &&
+    /^\/(projects|workspace|notifications|profile)(?:\/|\?|$)/.test(
+      params.next
+    ) &&
+    !params.next.includes("\\")
+      ? params.next
+      : "/workspace"
+  const session = await read_session().catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 401) return null
+    throw error
+  })
+  if (session) redirect(destination)
+  const notice =
+    params.auth === "registered"
+      ? "Account request received. Confirm your email if prompted, then sign in."
+      : params.auth === "invalid"
+        ? "This confirmation link is invalid or expired."
+        : params.auth === "confirmed"
+          ? "Email confirmed. You can sign in."
+          : ""
+  const register = params.mode === "register"
   return (
-    <div className="flex min-h-svh p-6">
-      <div className="flex max-w-md min-w-0 flex-col gap-4 text-sm leading-loose">
-        <div>
-          <h1 className="font-medium">Project ready!</h1>
-          <p>You may now add components and start building.</p>
-          <p>We&apos;ve already added the button component for you.</p>
-          <Button className="mt-2">Button</Button>
-        </div>
-        <div className="font-mono text-xs text-muted-foreground">
-          (Press <kbd>d</kbd> to toggle dark mode)
+    <main className="auth-layout">
+      <div className="auth-left">
+        <Brand />
+        <div className="auth-center">
+          <AuthForm
+            key={register ? "register" : "login"}
+            register={register}
+            notice={notice}
+            destination={destination}
+          />
         </div>
       </div>
-    </div>
+      <AuthCover />
+    </main>
   )
 }

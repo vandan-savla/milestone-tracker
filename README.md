@@ -50,10 +50,12 @@ Project, agreement, and notification lists default to `limit=50` and accept inte
 | --- | --- |
 | `/api/auth/{sign-up,sign-in,sign-out,session}` | `POST` to register, sign in, or sign out. `GET /session` to check the session and provision the profile if needed. Signup accepts `email`, `password`, and `displayName`. |
 | `/api/profile` | `GET`, `PATCH` own profile and email reminder preference. |
-| `/api/projects`, `/api/projects/{projectId}` | List or create projects. `GET` project details with the milestone total. `PUT` replaces the editable details. |
+| `/api/projects`, `/api/projects/{projectId}` | List or create projects as a client or freelancer. `GET` project details with the milestone total. The creator edits the brief with `PUT`. With test deletion enabled, the creator can use `DELETE` with `updatedAt` from the latest project response. |
 | `/api/projects/{projectId}/invites`, `/api/invites/redeem` | `POST` with `email` to issue a seven-day invitation. Share the returned `url`, or redeem it through the API by posting the returned `token`. |
 | `/api/projects/{projectId}/agreements`, `/api/projects/{projectId}/agreements/{agreementId}` | List versions, create a draft, read a version, or replace an editable draft with `PUT`. A draft takes `terms`, `earliestStartDate`, and `expiresAt`. |
 | `/api/projects/{projectId}/agreements/{agreementId}/{action}` | `POST` to `publish`, `approve`, or `withdraw`. Approval requires the published `contentHash`. `GET /document` returns a short-lived URL once the PDF exists. |
+| `/api/projects/{projectId}/lifecycle` | `POST` with `action` set to `close` or `reopen` and `updatedAt` set to the project's current `updated_at`. |
+| `/api/projects/{projectId}/plan` | `GET` current milestone proposals. `POST` an action and the exact version IDs displayed. Use `approve` to accept unchanged terms, `counter` to revise and send one offer, and `propose` to add and send a new offer. `send`, `revise`, and `append` support saved drafts. |
 | `/api/projects/{projectId}/milestones` | List milestones or append `/{milestoneId}` to read delivery history. Append `/{milestoneId}/submissions` to submit work and `/{milestoneId}/submissions/{submissionId}/review` to review it. |
 | `/api/projects/{projectId}/milestones/{milestoneId}/uploads` | `POST` one multipart `file` up to 4 MiB as the freelancer. `GET /{uploadId}` returns a short-lived signed download URL once the file is part of a submission. |
 | `/api/notifications`, `/api/notifications/{id}` | `GET` the inbox and unread count. `PATCH` to mark all or one notification as read. |
@@ -66,14 +68,27 @@ Project, agreement, and notification lists default to `limit=50` and accept inte
 ```json
 {
   "title": "Website redesign",
+  "role": "client",
+  "sendProposal": true,
   "summary": "Update the storefront and checkout",
   "details": { "platform": "Next.js" },
   "currency": "INR",
-  "timezone": "Asia/Kolkata"
+  "timezone": "Asia/Kolkata",
+  "milestones": [
+    { "title": "Checkout preview", "deliverables": "A working checkout preview URL", "amount_minor": 150000, "start_date": "2027-01-12", "duration_days": 5 }
+  ]
 }
 ```
 
-`PUT /api/projects/{projectId}` requires `title`, `summary`, and `details`. Project list and detail responses include the read-only `total_amount_minor` as a decimal string for exact arithmetic. For example, `"150000"` represents ₹1,500.00 for a project with currency `INR`. The total is the sum of saved milestones and is `"0"` before an agreement creates them.
+`PUT /api/projects/{projectId}` requires `title`, `summary`, and `details`. Project list and detail responses include the read-only `total_amount_minor` as a decimal string for exact arithmetic. For example, `"150000"` represents ₹1,500.00 for a project with currency `INR`. For a milestone plan, the total includes the latest price of each draft or approved milestone. For a whole-project agreement, the total reflects its execution milestones.
+
+The creator can share a recipient-bound link with the other participant. Creating with `sendProposal: true` publishes the initial terms immediately. The invited participant sees the offers after signing in and joining. Sending a plan version records the sender?s consent. Either party can propose revised terms until both approve that milestone. Revisions receive a new ID. A stale ID returns HTTP 409 and an unsuccessful bulk approval rolls back every item. Delivery starts in milestone order after mutual approval and the earliest start date.
+
+Either participant can add milestones while the project is open. The other party still needs to approve each addition. After all deliveries are accepted, either participant can close the project. A closed project is read-only until its freelancer reopens it. Adding a milestone to a completed project makes it active again.
+
+Set `ENABLE_TEST_PROJECT_DELETE=true` in the test environment to enable **Delete test project** for project creators. This permanently removes the project's database records in one transaction. Uploaded files are stored separately in Supabase Storage.
+
+Open **Milestone deliveries** on a project to send work, review a submission, or inspect an accepted delivery. The freelancer can send a link or file once the signed milestone opens. The client can accept it or request changes from the same delivery page.
 
 In a submission's `artifacts` array, each item takes `name`, `criterion_keys`, and either `external_url` or the `upload_id` returned by the upload route. Use the required artifact name from the agreement when applicable. The backend records the file's SHA-256 and byte count with the submission. Project members can request a signed download URL once the file is submitted.
 

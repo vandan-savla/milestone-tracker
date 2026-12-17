@@ -1,12 +1,17 @@
 import { response_headers, error_response } from "@/server/api/response"
 import { require_same_origin, limit_request_body } from "@/server/api/request"
-import { update_project_input, uuid } from "@/server/schemas/requests"
+import {
+  delete_project_input,
+  update_project_input,
+  uuid,
+} from "@/server/schemas/requests"
 import {
   get_project,
   update_project,
 } from "@/server/services/projects/projects"
-import { read_session } from "@/server/services/auth/session"
+import { read_session, verified_session } from "@/server/services/auth/session"
 import { project_context } from "@/server/services/projects/project_access"
+import { delete_test_project } from "@/server/services/projects/test_project_delete"
 
 /**
  * Read a project
@@ -38,7 +43,7 @@ export async function GET(
  * Replace project details
  * @tag Projects
  * @openapi
- * @description Freelancer only. Supply title, summary and details.
+ * @description Project creator only. Supply title, summary and details.
  * @security SessionCookie
  * @path project_parameters
  * @requestBody update_project_input required
@@ -62,6 +67,34 @@ export async function PUT(
       { data: { id: project.id } },
       { headers: response_headers }
     )
+  } catch (error) {
+    return error_response(error, request)
+  }
+}
+
+/**
+ * Delete a test project
+ * @tag Projects
+ * @openapi
+ * @description The project creator can permanently delete the project and its dependent database records when test deletion is enabled.
+ * @security SessionCookie
+ * @path project_parameters
+ * @requestBody delete_project_input required
+ * @responseSet write
+ * @response 200:id_response
+ */
+export async function DELETE(
+  request: Request,
+  context: RouteContext<"/api/projects/[project_id]">
+) {
+  try {
+    require_same_origin(request)
+    request = limit_request_body(request, 8192)
+    const { user } = await verified_session()
+    const project_id = uuid.parse((await context.params).project_id)
+    const { updatedAt } = delete_project_input.parse(await request.json())
+    const id = await delete_test_project(project_id, user.id, updatedAt)
+    return Response.json({ data: { id } }, { headers: response_headers })
   } catch (error) {
     return error_response(error, request)
   }

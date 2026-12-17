@@ -8,7 +8,7 @@ import { verified_session } from "@/server/services/auth/session"
 import { accept_invitation } from "./accept_invitation"
 
 export const metadata: Metadata = {
-  title: "Accept project invitation",
+  title: "Join project",
   referrer: "no-referrer",
   robots: { index: false, follow: false },
 }
@@ -38,19 +38,18 @@ export default async function InvitePage({
 
   return (
     <main className="mx-auto grid min-h-dvh w-full max-w-md content-center gap-5 px-6 py-12">
-      <h1 className="text-2xl font-semibold tracking-tight">
-        Accept project invitation
-      </h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Join project</h1>
       {!invite.success ? (
         <p>
-          This invitation link is invalid. Ask the freelancer for a new link.
+          This invitation link is invalid. Ask the person who shared it for a
+          new link.
         </p>
       ) : (
         <>
           <p className="text-muted-foreground">
             {session
               ? `Signed in as ${session.user.email}.`
-              : "Sign in with the email that the freelancer invited."}
+              : "Sign in with the email address on your invitation."}
           </p>
           {error && (
             <p role="alert" className="text-destructive">
@@ -93,7 +92,7 @@ export default async function InvitePage({
               </>
             )}
             <Button type="submit" className="h-12">
-              {session ? "Accept invitation" : "Sign in and accept"}
+              {session ? "Join project" : "Sign in and accept invitation"}
             </Button>
           </form>
           {session && (

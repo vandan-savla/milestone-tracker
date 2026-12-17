@@ -50,10 +50,64 @@ export const profile_input = z
       value.displayName !== undefined || value.emailReminders !== undefined
   )
   .meta({ minProperties: 1 })
+export const project_role = z.enum(["client", "freelancer"])
+export const project_state = z.enum(["draft", "active", "completed", "closed"])
+export const project_lifecycle_input = z.strictObject({
+  action: z.enum(["close", "reopen"]),
+  updatedAt: z.iso.datetime({ offset: true }),
+})
+export const delete_project_input = z.strictObject({
+  updatedAt: z.iso
+    .datetime({ offset: true })
+    .describe("The current updated_at value from the project."),
+})
+
+export const plan_terms = z.strictObject({
+  title,
+  deliverables: description.min(1),
+  amount_minor: z.number().int().nonnegative(),
+  start_date: z.iso.date(),
+  duration_days: z.number().int().min(1).max(3660),
+  acceptance_criteria: z
+    .array(z.string().trim().min(1).max(1000))
+    .min(1)
+    .max(20)
+    .optional(),
+  exclusions: z.array(z.string().trim().min(1).max(1000)).max(20).optional(),
+  revision_allowance: z.number().int().min(0).max(20).optional(),
+  review_days: z.number().int().min(1).max(30).optional(),
+  proposal_note: z.string().trim().max(3000).optional(),
+})
+export const plan_action_input = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.enum(["revise", "counter"]),
+    versions: z.array(uuid).length(1),
+    terms: plan_terms,
+  }),
+  z.strictObject({
+    action: z.enum(["append", "propose"]),
+    versions: z.array(uuid).max(99),
+    terms: plan_terms,
+  }),
+  z.strictObject({
+    action: z.enum(["send", "approve"]),
+    versions: z.array(uuid).min(1).max(100),
+  }),
+])
 export const create_project_input = z
   .strictObject({
     title,
     summary: description.default(""),
+    role: project_role.default("freelancer"),
+    sendProposal: z.boolean().default(false),
+    milestones: z
+      .array(plan_terms)
+      .min(1)
+      .max(100)
+      .optional()
+      .describe(
+        "Initial milestone drafts in delivery order. Amounts use the project's minor currency units."
+      ),
     details: details.default({}),
     currency: z
       .string()
@@ -61,16 +115,31 @@ export const create_project_input = z
       .default("INR"),
     timezone: timezone.default("Asia/Kolkata"),
   })
+  .refine((input) => !input.sendProposal || Boolean(input.milestones?.length), {
+    path: ["milestones"],
+    message: "Add a milestone before sending terms",
+  })
   .meta({
     examples: [
-      { title: "Website redesign" },
       {
         title: "Storefront refresh",
+        role: "client",
+        sendProposal: true,
         summary: "Update checkout and catalogue pages",
         details: { platform: "Next.js" },
         currency: "INR",
         timezone: "Asia/Kolkata",
+        milestones: [
+          {
+            title: "Checkout prototype",
+            deliverables: "A working checkout preview URL",
+            amount_minor: 150000,
+            start_date: "2027-01-12",
+            duration_days: 5,
+          },
+        ],
       },
+      { title: "Website redesign" },
     ],
   })
 export const update_project_input = z.strictObject({

@@ -61,7 +61,7 @@ export async function require_agreement_access(
   const agreement = read_data(
     await client
       .from("agreements")
-      .select("id")
+      .select("id,plan_position")
       .eq("project_id", projectId)
       .eq("id", agreementId)
       .maybeSingle()

@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { uuid } from "./requests"
+import { project_state, uuid } from "./requests"
 
 function _response<T extends z.ZodType>(data: T) {
   return z.object({ data })
@@ -34,14 +34,24 @@ export const signout_response = _response(
 
 const project = z.object({
   id: uuid,
-  freelancer_user_id: uuid,
+  freelancer_user_id: uuid.nullable(),
+  created_by: uuid,
   client_user_id: uuid.nullable(),
+  participants: z
+    .object({
+      client: z.string().nullable(),
+      freelancer: z.string().nullable(),
+    })
+    .describe(
+      "Display names of the assigned project participants. An open seat is null."
+    ),
   title: z.string(),
   summary: z.string(),
   details: fields,
   currency: z.string().regex(/^[A-Z]{3}$/),
   timezone: z.string(),
-  state: z.enum(["draft", "active", "completed"]),
+  state: project_state,
+  plan_versions: z.array(uuid),
   planned_start_date: date.nullable(),
   created_at: timestamp,
   updated_at: timestamp,
@@ -49,10 +59,13 @@ const project = z.object({
     .string()
     .regex(/^[0-9]+$/)
     .describe(
-      'Sum of saved milestone amounts in the project currency\'s minor units. A draft without milestones has "0".'
+      'Sum of current milestone plan amounts (including drafts), or execution milestone amounts for legacy agreements, in the project currency\'s minor units. A draft without milestones has "0".'
     ),
 })
 export const project_response = _response(project)
+export const project_lifecycle_response = _response(
+  z.object({ state: z.enum(["closed", "completed"]) })
+)
 export const project_list_response = _response(
   z.object({
     items: z.array(project),
@@ -242,4 +255,39 @@ export const email_jobs_response = _response(
     claimed: nonnegative_integer,
     results: z.array(z.string()),
   })
+)
+
+export const plan_response = _response(
+  z.array(
+    agreement_summary
+      .pick({
+        id: true,
+        version: true,
+        state: true,
+        authored_by: true,
+        expires_at: true,
+      })
+      .extend({
+        plan_position: z.number().int().positive(),
+        earliest_start_date: date,
+        review_days: z.number().int(),
+        terms: z.object({
+          scope: z.string(),
+          proposal_note: z.string().optional(),
+          exclusions: z.array(z.string()),
+          milestones: z.array(
+            z.object({
+              title: z.string(),
+              deliverables: z.string(),
+              amount_minor: nonnegative_integer,
+              duration_days: z.number().int().positive(),
+              criteria: z.array(fields),
+              required_artifacts: z.array(z.string()),
+              revision_allowance: nonnegative_integer,
+              details: fields,
+            })
+          ),
+        }),
+      })
+  )
 )

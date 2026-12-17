@@ -8,3 +8,8 @@
 \ir schemas/07_data_api.sql
 \ir schemas/08_sdk_access.sql
 \ir schemas/09_project_totals.sql
+\ir schemas/10_milestone_plans.sql
+\ir schemas/12_project_lifecycle.sql
+\ir schemas/13_project_offers.sql
+\ir schemas/14_project_participants.sql
+\ir schemas/15_test_project_delete.sql

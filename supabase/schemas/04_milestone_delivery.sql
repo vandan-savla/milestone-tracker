@@ -76,55 +76,8 @@ end;
 $$;
 
 -- Both manual and automatic acceptance preserve the baseline and recompute only future relative dates.
-create function app_private.accept_milestone(p_project uuid, p_milestone uuid, p_effective_at timestamptz)
-returns void language plpgsql set search_path = '' as $$
-declare
-    milestone public.milestones;
-    successor public.milestones;
-    project_timezone text;
-    mode text;
-    cursor_day date;
-    shift_day date;
-    next_id uuid;
-begin
-    update public.milestones set state = 'accepted', accepted_at = p_effective_at,
-        review_due_at = null, revision_due_at = null, next_action_at = null, reminder_at = null
-    where (project_id, id) = (p_project, p_milestone) returning * into strict milestone;
-    select timezone into strict project_timezone from public.projects where id = p_project;
-    select schedule_mode into strict mode from public.agreements
-    where (project_id, id) = (p_project, milestone.agreement_id);
-    select id into next_id from public.milestones where project_id = p_project and position = milestone.position + 1;
-    if next_id is null then
-        update public.projects set state = 'completed', updated_at = clock_timestamp() where id = p_project;
-        return;
-    end if;
-
-    cursor_day := greatest((p_effective_at at time zone project_timezone)::date,
-        (milestone.delivery_deadline_at at time zone project_timezone)::date);
-    for successor in select * from public.milestones where project_id = p_project and position > milestone.position
-        and state = 'not_started' order by position
-    loop
-        shift_day := greatest(cursor_day, successor.forecast_start_date);
-        if shift_day > successor.forecast_start_date and mode = 'relative' then
-            update public.milestones set forecast_start_date = shift_day,
-                delivery_deadline_at = (shift_day + successor.duration_days)::timestamp at time zone project_timezone,
-                next_action_at = shift_day::timestamp at time zone project_timezone,
-                reminder_at = greatest(shift_day::timestamp at time zone project_timezone,
-                    ((shift_day + successor.duration_days)::timestamp at time zone project_timezone) - interval '24 hours'),
-                schedule_generation = schedule_generation + 1,
-                schedule_log = schedule_log || jsonb_build_object('from', successor.forecast_start_date,
-                    'to', shift_day, 'reason', 'prerequisite_accepted_late', 'recorded_at', clock_timestamp())
-            where (project_id, id) = (p_project, successor.id) returning * into successor;
-            perform app_private.notify_parties(p_project,
-                'schedule:' || successor.id || ':' || successor.schedule_generation, 'Milestone forecast shifted');
-        elsif shift_day > successor.forecast_start_date and mode = 'fixed' then
-            update public.milestones set schedule_at_risk = true where (project_id, id) = (p_project, successor.id);
-        end if;
-        cursor_day := shift_day + successor.duration_days;
-    end loop;
-    perform app_private.start_milestone(p_project, next_id, clock_timestamp());
-end;
-$$;
+\ir workflows/schedule_followers.sql
+\ir workflows/accept_milestone.sql
 
 
 -- The backend verifies uploads in private Storage before committing the submission.

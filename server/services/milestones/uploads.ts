@@ -20,7 +20,7 @@ type SubmissionArtifact = { name: string; criterion_keys: string[] } & (
     }
 )
 
-export function require_freelancer(freelancer: string, actor: string) {
+export function require_freelancer(freelancer: string | null, actor: string) {
   if (freelancer !== actor)
     throw new ApiError(
       403,

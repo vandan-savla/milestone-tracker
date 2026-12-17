@@ -33,5 +33,5 @@ export async function accept_invitation(token: string, form: FormData) {
     if (signedOut) retry.set("switch", "1")
     redirect(`/invite?${retry}`)
   }
-  redirect(`/api/projects/${projectId}`)
+  redirect(`/projects/${projectId}#offers`)
 }

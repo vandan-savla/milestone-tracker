@@ -2,8 +2,11 @@ import { defineConfig, type OpenApiDocument } from "next-openapi-gen"
 import { z } from "zod"
 import {
   agreement_input,
+  plan_action_input,
+  project_lifecycle_input,
   approval_input,
   create_project_input,
+  delete_project_input,
   invitation_input,
   profile_input,
   redemption_input,
@@ -16,8 +19,11 @@ import {
 
 const request_schemas = {
   agreement_input,
+  plan_action_input,
+  project_lifecycle_input,
   approval_input,
   create_project_input,
+  delete_project_input,
   invitation_input,
   profile_input,
   redemption_input,

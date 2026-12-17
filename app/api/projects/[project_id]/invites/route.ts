@@ -12,7 +12,7 @@ import { project_context } from "@/server/services/projects/project_access"
  * Create a shareable invitation
  * @tag Invitations
  * @openapi
- * @description Freelancer only. Copy the returned url to the intended client. The link expires in seven days.
+ * @description Project creator only. Copy the returned URL to invite the other participant. The link expires in seven days.
  * @security SessionCookie
  * @path project_parameters
  * @requestBody invitation_input required

@@ -19,7 +19,8 @@ create table public.projects (
     details jsonb not null default '{}' check (jsonb_typeof(details) = 'object'),
     currency text not null default 'INR' check (currency ~ '^[A-Z]{3}$'),
     timezone text not null default 'Asia/Kolkata',
-    state text not null default 'draft' check (state in ('draft', 'active', 'completed')),
+    state text not null default 'draft' check (state in ('draft', 'active', 'completed', 'closed')),
+    plan_versions uuid[] not null default '{}',
     planned_start_date date,
     invite_id uuid,
     invite_email text check (invite_email <> '' and invite_email = lower(btrim(invite_email))),
@@ -40,6 +41,7 @@ create table public.agreements (
     project_id uuid not null references public.projects (id),
     id uuid not null default gen_random_uuid(),
     version integer not null check (version > 0),
+    plan_position integer check (plan_position > 0),
     based_on_id uuid,
     authored_by uuid not null references public.profiles (user_id),
     state text not null default 'draft'

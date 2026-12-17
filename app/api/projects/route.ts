@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
  * Create a project
  * @tag Projects
  * @openapi
- * @description Title is required. Summary, details, currency and timezone have defaults. The signed-in account becomes the freelancer.
+ * @description Title is required. Supply milestones to save an initial draft plan in the same request. Summary, details, currency and timezone have defaults. Choose client or freelancer. Set sendProposal to publish the initial milestone terms immediately.
  * @security SessionCookie
  * @requestBody create_project_input required
  * @responseSet write

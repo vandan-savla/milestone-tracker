@@ -613,6 +613,95 @@
             "type": "string",
             "maxLength": 10000
           },
+          "role": {
+            "default": "freelancer",
+            "type": "string",
+            "enum": [
+              "client",
+              "freelancer"
+            ]
+          },
+          "sendProposal": {
+            "default": false,
+            "type": "boolean"
+          },
+          "milestones": {
+            "description": "Initial milestone drafts in delivery order. Amounts use the project's minor currency units.",
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "deliverables": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000
+                },
+                "amount_minor": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "start_date": {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                },
+                "duration_days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3660
+                },
+                "acceptance_criteria": {
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "exclusions": {
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "revision_allowance": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "review_days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 30
+                },
+                "proposal_note": {
+                  "type": "string",
+                  "maxLength": 3000
+                }
+              },
+              "required": [
+                "title",
+                "deliverables",
+                "amount_minor",
+                "start_date",
+                "duration_days"
+              ],
+              "additionalProperties": false
+            }
+          },
           "details": {
             "default": {},
             "type": "object",
@@ -638,16 +727,27 @@
         "additionalProperties": false,
         "examples": [
           {
-            "title": "Website redesign"
-          },
-          {
             "title": "Storefront refresh",
+            "role": "client",
+            "sendProposal": true,
             "summary": "Update checkout and catalogue pages",
             "details": {
               "platform": "Next.js"
             },
             "currency": "INR",
-            "timezone": "Asia/Kolkata"
+            "timezone": "Asia/Kolkata",
+            "milestones": [
+              {
+                "title": "Checkout prototype",
+                "deliverables": "A working checkout preview URL",
+                "amount_minor": 150000,
+                "start_date": "2027-01-12",
+                "duration_days": 5
+              }
+            ]
+          },
+          {
+            "title": "Website redesign"
           }
         ]
       },
@@ -708,6 +808,21 @@
         "required": [
           "data"
         ]
+      },
+      "delete_project_input": {
+        "type": "object",
+        "properties": {
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "description": "The current updated_at value from the project."
+          }
+        },
+        "required": [
+          "updatedAt"
+        ],
+        "additionalProperties": false
       },
       "description": {
         "type": "string",
@@ -1553,6 +1668,433 @@
           "data"
         ]
       },
+      "plan_action_input": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "revise",
+                  "counter"
+                ]
+              },
+              "versions": {
+                "minItems": 1,
+                "maxItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "terms": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "deliverables": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10000
+                  },
+                  "amount_minor": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "start_date": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "duration_days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3660
+                  },
+                  "acceptance_criteria": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "exclusions": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "revision_allowance": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 20
+                  },
+                  "review_days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 30
+                  },
+                  "proposal_note": {
+                    "type": "string",
+                    "maxLength": 3000
+                  }
+                },
+                "required": [
+                  "title",
+                  "deliverables",
+                  "amount_minor",
+                  "start_date",
+                  "duration_days"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "action",
+              "versions",
+              "terms"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "append",
+                  "propose"
+                ]
+              },
+              "versions": {
+                "maxItems": 99,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "terms": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "deliverables": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10000
+                  },
+                  "amount_minor": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "start_date": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "duration_days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3660
+                  },
+                  "acceptance_criteria": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "exclusions": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "revision_allowance": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 20
+                  },
+                  "review_days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 30
+                  },
+                  "proposal_note": {
+                    "type": "string",
+                    "maxLength": 3000
+                  }
+                },
+                "required": [
+                  "title",
+                  "deliverables",
+                  "amount_minor",
+                  "start_date",
+                  "duration_days"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "action",
+              "versions",
+              "terms"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "send",
+                  "approve"
+                ]
+              },
+              "versions": {
+                "minItems": 1,
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              }
+            },
+            "required": [
+              "action",
+              "versions"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "plan_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/uuid"
+                },
+                "version": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                "authored_by": {
+                  "$ref": "#/components/schemas/uuid"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "published",
+                    "superseded",
+                    "withdrawn",
+                    "expired",
+                    "executed"
+                  ]
+                },
+                "expires_at": {
+                  "$ref": "#/components/schemas/timestamp"
+                },
+                "plan_position": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                "earliest_start_date": {
+                  "$ref": "#/components/schemas/date"
+                },
+                "review_days": {
+                  "type": "integer"
+                },
+                "terms": {
+                  "type": "object",
+                  "properties": {
+                    "scope": {
+                      "type": "string"
+                    },
+                    "proposal_note": {
+                      "type": "string"
+                    },
+                    "exclusions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "milestones": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "deliverables": {
+                            "type": "string"
+                          },
+                          "amount_minor": {
+                            "$ref": "#/components/schemas/nonnegative_integer"
+                          },
+                          "duration_days": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0
+                          },
+                          "criteria": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/fields"
+                            }
+                          },
+                          "required_artifacts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "revision_allowance": {
+                            "$ref": "#/components/schemas/nonnegative_integer"
+                          },
+                          "details": {
+                            "$ref": "#/components/schemas/fields"
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "deliverables",
+                          "amount_minor",
+                          "duration_days",
+                          "criteria",
+                          "required_artifacts",
+                          "revision_allowance",
+                          "details"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "scope",
+                    "exclusions",
+                    "milestones"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "version",
+                "authored_by",
+                "state",
+                "expires_at",
+                "plan_position",
+                "earliest_start_date",
+                "review_days",
+                "terms"
+              ]
+            }
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "plan_terms": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "$ref": "#/components/schemas/title"
+          },
+          "deliverables": {
+            "type": "string",
+            "maxLength": 10000,
+            "minLength": 1
+          },
+          "amount_minor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "duration_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3660
+          },
+          "acceptance_criteria": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "exclusions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "maxItems": 20
+          },
+          "revision_allowance": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20
+          },
+          "review_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "proposal_note": {
+            "type": "string",
+            "maxLength": 3000
+          }
+        },
+        "required": [
+          "title",
+          "deliverables",
+          "amount_minor",
+          "start_date",
+          "duration_days"
+        ],
+        "additionalProperties": false
+      },
       "profile": {
         "type": "object",
         "properties": {
@@ -1609,6 +2151,16 @@
             "$ref": "#/components/schemas/uuid"
           },
           "freelancer_user_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_by": {
             "$ref": "#/components/schemas/uuid"
           },
           "client_user_id": {
@@ -1620,6 +2172,28 @@
                 "type": "null"
               }
             ]
+          },
+          "participants": {
+            "type": "object",
+            "properties": {
+              "client": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "freelancer": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "client",
+              "freelancer"
+            ],
+            "description": "Display names of the assigned project participants. An open seat is null."
           },
           "title": {
             "type": "string"
@@ -1638,12 +2212,13 @@
             "type": "string"
           },
           "state": {
-            "type": "string",
-            "enum": [
-              "draft",
-              "active",
-              "completed"
-            ]
+            "$ref": "#/components/schemas/project_state"
+          },
+          "plan_versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/uuid"
+            }
           },
           "planned_start_date": {
             "anyOf": [
@@ -1664,23 +2239,71 @@
           "total_amount_minor": {
             "type": "string",
             "pattern": "^[0-9]+$",
-            "description": "Sum of saved milestone amounts in the project currency's minor units. A draft without milestones has \"0\"."
+            "description": "Sum of current milestone plan amounts (including drafts), or execution milestone amounts for legacy agreements, in the project currency's minor units. A draft without milestones has \"0\"."
           }
         },
         "required": [
           "id",
           "freelancer_user_id",
+          "created_by",
           "client_user_id",
+          "participants",
           "title",
           "summary",
           "details",
           "currency",
           "timezone",
           "state",
+          "plan_versions",
           "planned_start_date",
           "created_at",
           "updated_at",
           "total_amount_minor"
+        ]
+      },
+      "project_lifecycle_input": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "close",
+              "reopen"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "action",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "project_lifecycle_response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "closed",
+                  "completed"
+                ]
+              }
+            },
+            "required": [
+              "state"
+            ]
+          }
+        },
+        "required": [
+          "data"
         ]
       },
       "project_list_query": {
@@ -1760,6 +2383,22 @@
         },
         "required": [
           "data"
+        ]
+      },
+      "project_role": {
+        "type": "string",
+        "enum": [
+          "client",
+          "freelancer"
+        ]
+      },
+      "project_state": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "active",
+          "completed",
+          "closed"
         ]
       },
       "publish_response": {
@@ -3804,7 +4443,7 @@
       "post": {
         "operationId": "post-projects-{project_id}-invites",
         "summary": "Create a shareable invitation",
-        "description": "Freelancer only. Copy the returned url to the intended client. The link expires in seven days.",
+        "description": "Project creator only. Copy the returned URL to invite the other participant. The link expires in seven days.",
         "tags": [
           "Invitations"
         ],
@@ -4759,7 +5398,7 @@
       "post": {
         "operationId": "post-projects",
         "summary": "Create a project",
-        "description": "Title is required. Summary, details, currency and timezone have defaults. The signed-in account becomes the freelancer.",
+        "description": "Title is required. Supply milestones to save an initial draft plan in the same request. Summary, details, currency and timezone have defaults. Choose client or freelancer. Set sendProposal to publish the initial milestone terms immediately.",
         "tags": [
           "Projects"
         ],
@@ -4884,7 +5523,7 @@
       "put": {
         "operationId": "put-projects-{project_id}",
         "summary": "Replace project details",
-        "description": "Freelancer only. Supply title, summary and details.",
+        "description": "Project creator only. Supply title, summary and details.",
         "tags": [
           "Projects"
         ],
@@ -4909,6 +5548,291 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/update_project_input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/id_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete-projects-{project_id}",
+        "summary": "Delete a test project",
+        "description": "The project creator can permanently delete the project and its dependent database records when test deletion is enabled.",
+        "tags": [
+          "Projects"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/id_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/lifecycle": {
+      "post": {
+        "operationId": "post-projects-{project_id}-lifecycle",
+        "summary": "Close or reopen a project",
+        "description": "Either participant can close a completed project. Only its freelancer can reopen it. Pass the updated_at timestamp from the project response as updatedAt.",
+        "tags": [
+          "Projects"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/project_lifecycle_input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/project_lifecycle_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "415": {
+            "$ref": "#/components/responses/415"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/plan": {
+      "get": {
+        "operationId": "get-projects-{project_id}-plan",
+        "summary": "Read the current milestone plan in delivery order",
+        "description": "",
+        "tags": [
+          "Projects"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/plan_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      },
+      "post": {
+        "operationId": "post-projects-{project_id}-plan",
+        "summary": "Negotiate milestone terms",
+        "description": "Send records the author's consent. Approve accepts the selected current versions atomically. Counter replaces one version and sends it in the same request. Propose adds and sends a milestone. Propose and append require the current version IDs in position order.",
+        "tags": [
+          "Projects"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            },
+            "example": "123"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/plan_action_input"
               }
             }
           },
